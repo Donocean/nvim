@@ -8,11 +8,31 @@ vim.api.nvim_create_autocmd({ "FocusGained", "TermClose", "TermLeave" }, {
     command = "checktime",
 })
 
+-- Auto-disable hlsearch after moving away from a search match
+vim.on_key(function(char)
+    if vim.fn.mode() == "n" then
+        local new_hlsearch = vim.tbl_contains({ "<CR>", "n", "N", "*", "#", "?", "/" }, vim.fn.keytrans(char))
+        if vim.opt.hlsearch:get() ~= new_hlsearch then
+            vim.opt.hlsearch = new_hlsearch
+        end
+    end
+end, vim.api.nvim_create_namespace("auto_hlsearch"))
+
+-- Silence accidental K presses inside LSP hover floating windows (opened by KK)
+vim.api.nvim_create_autocmd({ "WinEnter", "BufEnter" }, {
+    group = augroup("hover_float_noop_k"),
+    callback = function(ev)
+        if vim.w["textDocument/hover"] ~= nil then
+            vim.keymap.set("n", "K", "<Nop>", { buffer = ev.buf, silent = true, nowait = true })
+        end
+    end,
+})
+
 -- Highlight on yank
 vim.api.nvim_create_autocmd("TextYankPost", {
     group = augroup("highlight_yank"),
     callback = function()
-        vim.highlight.on_yank()
+        vim.hl.hl_op()
     end,
 })
 
@@ -86,29 +106,116 @@ vim.api.nvim_create_autocmd({ "BufWritePre" }, {
     end,
 })
 
--- this autocommands can prevent laggy when open the big file. see options.lua
+-- Big file mode: disable syntax, treesitter, LSP, diagnostics, and heavy plugins for raw performance.
+local function has_long_line(path, size)
+    if size < 100 * 1024 then
+        return false
+    end
+    local fd = vim.uv.fs_open(path, "r", 438)
+    if not fd then
+        return false
+    end
+    local chunk = vim.uv.fs_read(fd, 8192, 0)
+    vim.uv.fs_close(fd)
+    if not chunk then
+        return false
+    end
+    local lines = 0
+    for _ in chunk:gmatch("\n") do
+        lines = lines + 1
+    end
+    -- Average line length > 1000 bytes in the first 8KB (e.g. minified JSON/JS/dump)
+    return lines == 0 or (#chunk / lines) > 1000
+end
+
+local function is_bigfile(path)
+    if not path or path == "" then
+        return false
+    end
+    local stat = vim.uv.fs_stat(path)
+    if not stat or stat.type ~= "file" then
+        return false
+    end
+    return stat.size > vim.g.bigfile_size or has_long_line(path, stat.size)
+end
+
+local function apply_bigfile_win_opts(win)
+    local wo = vim.wo[win]
+    wo.wrap = false
+    wo.foldmethod = "manual"
+    wo.foldexpr = "0"
+    wo.cursorline = false
+    wo.signcolumn = "no"
+    wo.list = false
+    wo.relativenumber = false
+    wo.spell = false
+end
+
+local function apply_bigfile_buf_opts(buf)
+    vim.b[buf].bigfile = true
+    vim.b[buf].minipairs_disable = true
+    vim.bo[buf].syntax = "off"
+    vim.bo[buf].swapfile = false
+    vim.bo[buf].undofile = false
+    pcall(vim.treesitter.stop, buf)
+    vim.diagnostic.enable(false, { bufnr = buf })
+    if package.loaded.gitsigns then
+        pcall(require("gitsigns").detach, buf)
+    end
+end
+
 vim.filetype.add({
     pattern = {
         [".*"] = {
             function(path, buf)
-                return vim.bo[buf]
-                    and vim.bo[buf].filetype ~= "bigfile"
-                    and path
-                    and vim.fn.getfsize(path) > vim.g.bigfile_size
-                    and "bigfile"
-                    or nil
+                if vim.bo[buf] and (vim.bo[buf].filetype == "bigfile" or is_bigfile(path)) then
+                    return "bigfile"
+                end
             end,
         },
     },
 })
-vim.api.nvim_create_autocmd({ "FileType" }, {
-    group = augroup("bigfile"),
+
+local bigfile_group = augroup("bigfile")
+
+-- Disable swapfile/undofile/syntax BEFORE Neovim reads the file into memory.
+vim.api.nvim_create_autocmd("BufReadPre", {
+    group = bigfile_group,
+    callback = function(ev)
+        if is_bigfile(ev.match) then
+            apply_bigfile_buf_opts(ev.buf)
+            vim.bo[ev.buf].filetype = "bigfile"
+            for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+                apply_bigfile_win_opts(win)
+            end
+        end
+    end,
+})
+
+vim.api.nvim_create_autocmd("FileType", {
+    group = bigfile_group,
     pattern = "bigfile",
     callback = function(ev)
-        vim.b.minianimate_disable = true
-        vim.schedule(function()
-            vim.bo[ev.buf].syntax = vim.filetype.match({ buf = ev.buf }) or ""
-        end)
+        apply_bigfile_buf_opts(ev.buf)
+        for _, win in ipairs(vim.fn.win_findbuf(ev.buf)) do
+            apply_bigfile_win_opts(win)
+        end
+        pcall(vim.cmd, "NoMatchParen")
+
+        vim.api.nvim_create_autocmd("BufEnter", {
+            group = bigfile_group,
+            buffer = ev.buf,
+            callback = function()
+                pcall(vim.cmd, "NoMatchParen")
+            end,
+        })
+        vim.api.nvim_create_autocmd("BufLeave", {
+            group = bigfile_group,
+            buffer = ev.buf,
+            callback = function()
+                pcall(vim.cmd, "DoMatchParen")
+            end,
+        })
     end,
 })
 

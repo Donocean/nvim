@@ -30,63 +30,57 @@ return {
         end
     },
 
-    -- auto completion
+    -- auto completion (Rust fuzzy matcher)
     {
-        "hrsh7th/nvim-cmp",
-        version = false, -- last release is way too old
+        "saghen/blink.cmp",
+        version = "1.*",
         event = "InsertEnter",
-        dependencies = {
-            "hrsh7th/cmp-nvim-lsp",
-            "hrsh7th/cmp-buffer",
-            "hrsh7th/cmp-path",
-            "saadparwaiz1/cmp_luasnip",
-        },
         opts = function()
-            local cmp = require("cmp")
+            local kind_icons = {}
+            for name, icon in pairs(require("config.icons").icons.kinds) do
+                kind_icons[name] = vim.trim(icon)
+            end
             return {
+                enabled = function()
+                    return vim.bo.filetype ~= "bigfile" and not vim.b.bigfile
+                end,
+                keymap = {
+                    preset = "enter",
+                    ["<C-j>"] = { "select_next", "fallback" },
+                    ["<C-k>"] = { "select_prev", "fallback" },
+                    ["<C-b>"] = { "scroll_documentation_up", "fallback" },
+                    ["<C-f>"] = { "scroll_documentation_down", "fallback" },
+                    ["<C-Space>"] = { "show", "show_documentation", "hide_documentation" },
+                    ["<C-e>"] = { "hide", "fallback" },
+                    ["<CR>"] = { "accept", "fallback" },
+                    ["<Tab>"] = { "snippet_forward", "fallback" },
+                    ["<S-Tab>"] = { "snippet_backward", "fallback" },
+                },
+                snippets = {
+                    preset = "luasnip",
+                },
+                sources = {
+                    default = { "lsp", "path", "snippets", "buffer" },
+                },
                 completion = {
-                    completeopt = "menu,menuone,noinsert",
-                },
-                snippet = {
-                    expand = function(args)
-                        require("luasnip").lsp_expand(args.body)
-                    end,
-                },
-                mapping = cmp.mapping.preset.insert({
-                    ["<c-j>"] = cmp.mapping.select_next_item({ behavior = cmp.SelectBehavior.Insert }),
-                    ["<c-k>"] = cmp.mapping.select_prev_item({ behavior = cmp.SelectBehavior.Insert }),
-                    ["<C-b>"] = cmp.mapping.scroll_docs(-4),
-                    ["<C-f>"] = cmp.mapping.scroll_docs(4),
-                    ["<C-Space>"] = cmp.mapping.complete(),
-                    ["<C-e>"] = cmp.mapping.abort(),
-                    ["<CR>"] = cmp.mapping.confirm({ select = true }), -- Accept currently selected item. Set `select` to `false` to only confirm explicitly selected items.
-                    ["<S-CR>"] = cmp.mapping.confirm({
-                        behavior = cmp.ConfirmBehavior.Replace,
-                        select = true,
-                    }), -- Accept currently selected item. Set `select` to `false` to only confirm explicitly selected items.
-                }),
-                sources = cmp.config.sources({
-                    { name = "nvim_lsp" },
-                    { name = "luasnip" },
-                    { name = "buffer" },
-                    { name = "path" },
-                }),
-                formatting = {
-                    format = function(_, item)
-                        local icons = require("config.icons").icons.kinds
-                        if icons[item.kind] then
-                            item.kind = icons[item.kind] .. item.kind
-                        end
-                        return item
-                    end,
-                },
-                experimental = {
-                    ghost_text = {
-                        hl_group = "LspCodeLens",
+                    documentation = {
+                        auto_show = true,
+                        auto_show_delay_ms = 200,
                     },
+                    ghost_text = {
+                        enabled = true,
+                    },
+                },
+                appearance = {
+                    nerd_font_variant = "mono",
+                    kind_icons = kind_icons,
+                },
+                fuzzy = {
+                    implementation = "prefer_rust_with_warning",
                 },
             }
         end,
+        opts_extend = { "sources.default" },
     },
 
     -- auto pairs
@@ -96,19 +90,12 @@ return {
         opts = {},
     },
 
-    -- comments
-    {
-        "echasnovski/mini.comment",
-        event = "VeryLazy",
-        opts = {},
-    },
-
     -- surround
     {
-        "tpope/vim-surround",
+        "kylechui/nvim-surround",
+        version = "*",
         event = "VeryLazy",
-        config = function()
-        end,
+        opts = {},
     },
 
     -- Annotations generator

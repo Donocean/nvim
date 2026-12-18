@@ -119,54 +119,106 @@ return {
         end,
     },
 
-    -- indent guides for Neovim
+    -- icons
+    { "nvim-tree/nvim-web-devicons", lazy = true },
+
+    -- lightweight snacks.nvim (only enable picker, indent, words, input)
     {
-        "lukas-reineke/indent-blankline.nvim",
-        event = "VeryLazy",
+        "folke/snacks.nvim",
+        priority = 1000,
+        lazy = false,
+        ---@type snacks.Config
         opts = {
+            input = { enabled = true },
+            -- indent line
             indent = {
-                char = "│",
-                tab_char = "│",
+                enabled = true,
+                animate = { enabled = false },
+                scope = { enabled = true },
+                filter = function(buf)
+                    return vim.g.snacks_indent ~= false
+                        and vim.b[buf].snacks_indent ~= false
+                        and vim.bo[buf].buftype == ""
+                        and vim.bo[buf].filetype ~= "bigfile"
+                        and not vim.b[buf].bigfile
+                end,
             },
-            scope = { show_start = false, show_end = false },
-            exclude = {
-                filetypes = {
-                    "help",
-                    "NvimTree",
-                    "lazy",
-                    "mason",
-                    "toggleterm",
+            -- highlight same symbols
+            words = {
+                enabled = true,
+                filter = function(buf)
+                    return vim.bo[buf].filetype ~= "bigfile" and not vim.b[buf].bigfile
+                end,
+            },
+            -- fuzzy finder
+            picker = {
+                enabled = true,
+                win = {
+                    -- 预览窗口滚动快捷键：
+                    -- <C-b>: 向上滚动预览窗口 (preview_scroll_up)
+                    -- <C-f>: 向下滚动预览窗口 (preview_scroll_down)
+                    -- （<C-u>/<C-d> 保持默认的上下滚动结果列表）
+                    input = {
+                        keys = {
+                            ["<c-b>"] = { "preview_scroll_up", mode = { "i", "n" } },   -- 向上滚动预览
+                            ["<c-f>"] = { "preview_scroll_down", mode = { "i", "n" } }, -- 向下滚动预览
+                        },
+                    },
+                    list = {
+                        keys = {
+                            ["<c-b>"] = "preview_scroll_up",   -- 向上滚动预览
+                            ["<c-f>"] = "preview_scroll_down", -- 向下滚动预览
+                        },
+                    },
                 },
             },
         },
-        main = "ibl",
-    },
+        keys = {
+            -- top pickers
+            { "<leader>,",       function() Snacks.picker.buffers() end,                                 desc = "Switch Buffer" },
+            { "<leader>/",       function() Snacks.picker.grep({ cwd = require("util").get_root() }) end, desc = "Grep (buf root)" },
+            { "<leader>:",       function() Snacks.picker.command_history() end,                         desc = "Command History" },
+            { "<leader><space>", function() Snacks.picker.files({ cwd = require("util").get_root() }) end, desc = "Find Files (buf root)" },
 
-    -- active indent guide and indent text objects
-    {
-        "echasnovski/mini.indentscope",
-        version = false, -- wait till new 0.7.0 release to put it back on semver
-        event = { "BufReadPre", "BufNewFile" },
-        opts = {
-            -- symbol = "▏",
-            symbol = "│",
-            options = { try_as_border = true },
+            -- find
+            { "<leader>fb",      function() Snacks.picker.buffers() end,                                 desc = "Buffers" },
+            { "<leader>ff",      function() Snacks.picker.files() end,                                   desc = "Find Files (start cwd)" },
+            { "<leader>fr",      function() Snacks.picker.recent() end,                                  desc = "Recent" },
+            { "<leader>fR",      function() Snacks.picker.recent({ filter = { cwd = true } }) end,       desc = "Recent (start cwd)" },
+            { "<leader>po",      function() Snacks.picker.projects() end,                                desc = "Find Project" },
+
+            -- git
+            { "<leader>gc",      function() Snacks.picker.git_log() end,                                 desc = "Git Commits" },
+            { "<leader>gs",      function() Snacks.picker.git_status() end,                              desc = "Git Status" },
+
+            -- search
+            { "<leader>sa",      function() Snacks.picker.autocmds() end,                                desc = "Auto Commands" },
+            { "<leader>sb",      function() Snacks.picker.lines() end,                                   desc = "Buffer Lines" },
+            { "<leader>sc",      function() Snacks.picker.command_history() end,                         desc = "Command History" },
+            { "<leader>sC",      function() Snacks.picker.commands() end,                                desc = "Commands" },
+            { "<leader>sd",      function() Snacks.picker.diagnostics_buffer() end,                      desc = "Document diagnostics" },
+            { "<leader>sD",      function() Snacks.picker.diagnostics() end,                             desc = "Workspace diagnostics" },
+            { "<leader>sg",      function() Snacks.picker.grep({ cwd = require("util").get_root() }) end, desc = "Grep (buf root)" },
+            { "<leader>sG",      function() Snacks.picker.grep() end,                                    desc = "Grep (start cwd)" },
+            { "<leader>sh",      function() Snacks.picker.help() end,                                    desc = "Help Pages" },
+            { "<leader>sH",      function() Snacks.picker.highlights() end,                              desc = "Search Highlight Groups" },
+            { "<leader>sk",      function() Snacks.picker.keymaps() end,                                 desc = "Key Maps" },
+            { "<leader>sM",      function() Snacks.picker.man() end,                                     desc = "Man Pages" },
+            { "<leader>sm",      function() Snacks.picker.marks() end,                                   desc = "Jump to Mark" },
+            { "<leader>so",      function() Snacks.picker.options() end,                                 desc = "Options" },
+            { "<leader>sR",      function() Snacks.picker.resume() end,                                  desc = "Resume" },
+            { "<leader>sw",      function() Snacks.picker.grep_word({ cwd = require("util").get_root() }) end, desc = "Word (buf root)", mode = { "n", "x" } },
+            { "<leader>sW",      function() Snacks.picker.grep_word() end,                               desc = "Word (start cwd)", mode = { "n", "x" } },
+            { "<leader>\\",      function() Snacks.picker.lines({ layout = { preset = "dropdown" } }) end, desc = "Fuzzily search in current buffer" },
+            { "<leader>ui",      function() Snacks.picker.colorschemes() end,                            desc = "Colorscheme with preview" },
+
+            -- lsp symbols
+            { "gs",              function() Snacks.picker.lsp_symbols() end,                             desc = "Goto Symbol" },
+            { "gS",              function() Snacks.picker.lsp_workspace_symbols() end,                   desc = "Goto Symbol (Workspace)" },
+
+            -- words navigation (replaces vim-illuminate)
+            { "]r",              function() Snacks.words.jump(vim.v.count1) end,                         desc = "Next Reference", mode = { "n", "t" } },
+            { "[r",              function() Snacks.words.jump(-vim.v.count1) end,                        desc = "Prev Reference", mode = { "n", "t" } },
         },
-        init = function()
-            vim.api.nvim_create_autocmd("FileType", {
-                pattern = { "help", "alpha", "dashboard", "neo-tree", "Trouble", "lazy", "mason" },
-                callback = function()
-                    vim.b.miniindentscope_disable = true
-                end,
-            })
-        end,
-    },
-
-    -- icons
-    { "nvim-tree/nvim-web-devicons", lazy = true },
-    {
-        'stevearc/dressing.nvim',
-        event = "VeryLazy",
-        opts = {},
     },
 }

@@ -2,11 +2,10 @@ return {
     -- lspconfig
     {
         "neovim/nvim-lspconfig",
-        event = { "BufReadPre", "BufNewFile" },
+        event = "VeryLazy",
         dependencies = {
             "mason.nvim",
             "williamboman/mason-lspconfig.nvim",
-            "hrsh7th/cmp-nvim-lsp",
         },
         ---@class PluginLspOpts
         opts = {
@@ -81,11 +80,16 @@ return {
                 require("plugins.lsp.keymaps").on_attach(client, buffer)
             end)
 
-            -- set diagnostics icon
-            for name, icon in pairs(require("config.icons").icons.diagnostics) do
-                name = "DiagnosticSign" .. name
-                vim.fn.sign_define(name, { text = icon, texthl = name, numhl = "" })
-            end
+            -- set diagnostics icons natively via vim.diagnostic.config
+            local diag_icons = require("config.icons").icons.diagnostics
+            opts.diagnostics.signs = {
+                text = {
+                    [vim.diagnostic.severity.ERROR] = diag_icons.Error,
+                    [vim.diagnostic.severity.WARN] = diag_icons.Warn,
+                    [vim.diagnostic.severity.HINT] = diag_icons.Hint,
+                    [vim.diagnostic.severity.INFO] = diag_icons.Info,
+                },
+            }
 
             if type(opts.diagnostics.virtual_text) == "table" and opts.diagnostics.virtual_text.prefix == "icons" then
                 opts.diagnostics.virtual_text.prefix = vim.fn.has("nvim-0.10.0") == 0 and "●"
@@ -102,43 +106,51 @@ return {
             vim.diagnostic.config(vim.deepcopy(opts.diagnostics))
 
             if Util.diagnostics_enabled then
-                vim.diagnostic.enable()
+                vim.diagnostic.enable(true)
             else
-                vim.diagnostic.disable()
+                vim.diagnostic.enable(false)
             end
 
             local servers = opts.servers
-            -- set up cmp-lsp
+            -- merge capabilities (blink.cmp adds its own when loaded)
+            local has_blink, blink = pcall(require, "blink.cmp")
             local capabilities = vim.tbl_deep_extend(
                 "force",
                 {},
                 vim.lsp.protocol.make_client_capabilities(),
-                require("cmp_nvim_lsp").default_capabilities(),
+                has_blink and blink.get_lsp_capabilities() or {},
                 opts.capabilities or {}
             )
 
-            local function setup(server)
+            local function configure_server(server)
                 local server_opts = vim.tbl_deep_extend("force", {
                     capabilities = vim.deepcopy(capabilities),
                 }, servers[server] or {})
 
                 if opts.setup[server] then
                     if opts.setup[server](server, server_opts) then
-                        return
+                        return false
                     end
                 elseif opts.setup["*"] then
                     if opts.setup["*"](server, server_opts) then
-                        return
+                        return false
                     end
                 end
-                require("lspconfig")[server].setup(server_opts)
+                vim.lsp.config(server, server_opts)
+                return true
             end
 
-            -- get all the servers that are available thourgh mason-lspconfig
+            local function setup(server)
+                if configure_server(server) then
+                    vim.lsp.enable(server)
+                end
+            end
+
+            -- get all the servers that are available through mason-lspconfig
             local have_mason, mlsp = pcall(require, "mason-lspconfig")
             local all_mslp_servers = {}
             if have_mason then
-                all_mslp_servers = vim.tbl_keys(require("mason-lspconfig.mappings.server").lspconfig_to_package)
+                all_mslp_servers = vim.tbl_keys(mlsp.get_mappings().lspconfig_to_package)
             end
 
             local ensure_installed = {} ---@type string[]
@@ -149,6 +161,7 @@ return {
                     if server_opts.mason == false or not vim.tbl_contains(all_mslp_servers, server) then
                         setup(server)
                     else
+                        configure_server(server)
                         ensure_installed[#ensure_installed + 1] = server
                     end
                 end
@@ -156,7 +169,6 @@ return {
 
             if have_mason then
                 mlsp.setup({ ensure_installed = ensure_installed })
-                mlsp.setup_handlers({ setup })
             end
         end,
     },
@@ -193,107 +205,68 @@ return {
             else
                 ensure_installed()
             end
-
-            -- Because there isn't clangd. So I use gitee to download  clangd rapidly.
-            local c_lsp = vim.fn.stdpath("data") .. "/mason/packages/clangd"
-            if not vim.loop.fs_stat(c_lsp) then
-                vim.fn.system({
-                    "git",
-                    "clone",
-                    "https://gitee.com/Donocean/clangd.git",
-                    c_lsp,
-                })
-
-                -- change clangd bin permission and link the bin file
-                local clangd_path = c_lsp .. "/bin/clangd"
-                local target_path = vim.fn.stdpath("data") .. "/mason/bin/clangd"
-                vim.fn.system({ "chmod", "u+x", clangd_path })
-                os.execute("ln -s " .. clangd_path .. " " .. target_path)
-            end
         end,
     },
 
     -- formatters
     {
-        "nvimdev/guard.nvim",
+        "stevearc/conform.nvim",
         event = "VeryLazy",
+        cmd = { "ConformInfo" },
         keys = {
-            { "<leader>cf", "<cmd>Guard fmt<cr>", desc = "Format File" },
-            { "<leader>cf", "<cmd>Guard fmt<cr>", desc = "Format Range", mode = "v" },
+            {
+                "<leader>cf",
+                function()
+                    require("conform").format({ async = true, lsp_format = "fallback" })
+                end,
+                mode = { "n", "v" },
+                desc = "Format File / Range",
+            },
         },
-        config = function()
-            local ft = require("guard.filetype")
-            -- Specify clang-format file
+        opts = function()
             local cfg_path = vim.fn.stdpath("config") .. "/lua/plugins/lsp/.clang-format"
-
-            vim.g.guard_config = {
-                fmt_on_save = false,
-                lsp_as_default_formatter = true,
-                save_on_fmt = true,
-                auto_lint = false,
+            return {
+                formatters_by_ft = {
+                    c = { "clang_format" },
+                    cpp = { "clang_format" },
+                    python = { "ruff_format" },
+                    yaml = { "yamlfmt" },
+                    xml = { "xmllint" },
+                },
+                formatters = {
+                    clang_format = {
+                        prepend_args = { "--style=file:" .. cfg_path },
+                    },
+                    xmllint = {
+                        args = { "--format", "-" },
+                    },
+                },
+                format_on_save = function(bufnr)
+                    if require("util").autoformat and vim.bo[bufnr].filetype ~= "bigfile" then
+                        return { timeout_ms = 2000, lsp_format = "fallback" }
+                    end
+                end,
             }
-
-            if require("util").autoformat then
-                vim.cmd("Guard enable-fmt")
-            end
-
-            ft("c,cpp"):fmt({
-                cmd = "clang-format",
-                stdin = true,
-                args = { "--style=file:" .. cfg_path },
-            })
-
-            ft("python"):fmt({
-                cmd = "ruff",
-                args = { "format", "-" },
-                stdin = true,
-            })
-
-            ft("yaml"):fmt({
-                cmd = "yamlfmt",
-                args = { "-" },
-                stdin = true,
-            })
-
-            -- ft("tex"):fmt("tex-fmt")
-
-            ft("xml"):fmt({
-                cmd = "xmllint",
-                args = { "--format", "-" },
-                stdin = true,
-            })
-
         end,
     },
 
-    -- rename, lsp symbol, outline, code action etc.
+    -- code outline (lightweight replacement for lspsaga outline)
     {
-        "nvimdev/lspsaga.nvim",
-        event = "VeryLazy",
+        "stevearc/aerial.nvim",
+        cmd = { "AerialToggle", "AerialOpen", "AerialNavToggle" },
         dependencies = {
-            "nvim-treesitter/nvim-treesitter", -- optional
-            "nvim-tree/nvim-web-devicons",     -- optional
+            "nvim-treesitter/nvim-treesitter",
+            "nvim-tree/nvim-web-devicons",
+        },
+        keys = {
+            { "<leader>o", "<cmd>AerialToggle!<cr>", desc = "Outline (Aerial)" },
         },
         opts = {
-            -- lsp symbol navigation for lualine
-            symbol_in_winbar = {
-                enable = true,
-                show_file = false,
+            layout = {
+                default_direction = "right",
+                width = 28,
             },
-            outline = {
-                win_width = 25,
-                keys = {
-                    toggle_or_jump = "<leader>",
-                },
-            },
-            rename = {
-                keys = {
-                    quit = "<c-c>",
-                },
-            },
+            filter_kind = false,
         },
-        config = function(_, opts)
-            require("lspsaga").setup(opts)
-        end,
     },
 }

@@ -29,19 +29,7 @@ end
 ---@param opts? lsp.Client.filter
 -- used by lsp/init.lua on_attach
 function M.get_clients(opts)
-    local ret = {} ---@type lsp.Client[]
-    if vim.lsp.get_clients then
-        ret = vim.lsp.get_clients(opts)
-    else
-        ---@diagnostic disable-next-line: deprecated
-        ret = vim.lsp.get_active_clients(opts)
-        if opts and opts.method then
-            ---@param client lsp.Client
-            ret = vim.tbl_filter(function(client)
-                return client.supports_method(opts.method, { bufnr = opts.bufnr })
-            end, ret)
-        end
-    end
+    local ret = vim.lsp.get_clients(opts)
     return opts and opts.filter and vim.tbl_filter(opts.filter, ret) or ret
 end
 
@@ -70,7 +58,7 @@ function M.get_root()
     ---@type string[]
     local roots = {}
     if path then
-        for _, client in pairs(vim.lsp.get_active_clients({ bufnr = 0 })) do
+        for _, client in pairs(M.get_clients({ bufnr = 0 })) do
             local workspace = client.config.workspace_folders
             local paths = workspace and vim.tbl_map(function(ws)
                 return vim.uri_to_fname(ws.uri)
@@ -98,37 +86,6 @@ function M.get_root()
     end
     ---@cast root string
     return root
-end
-
--- this will return a function that calls telescope.
--- cwd will default to lazyvim.util.get_root
--- for `files`, git_files or find_files will be chosen depending on .git
-function M.telescope(builtin, opts)
-    local params = { builtin = builtin, opts = opts }
-    return function()
-        builtin = params.builtin
-        opts = params.opts
-        opts = vim.tbl_deep_extend("force", { cwd = M.get_root() }, opts or {})
-        if builtin == "files" then
-            opts.find_command = { "rg", "--files", "--glob", "!**/build/*" }
-            builtin = "find_files"
-        end
-        if opts.cwd and opts.cwd ~= vim.loop.cwd() then
-            opts.attach_mappings = function(_, map)
-                map("i", "<a-c>", function()
-                    local action_state = require("telescope.actions.state")
-                    local line = action_state.get_current_line()
-                    M.telescope(
-                        params.builtin,
-                        vim.tbl_deep_extend("force", {}, params.opts or {}, { cwd = false, default_text = line })
-                    )()
-                end)
-                return true
-            end
-        end
-
-        require("telescope.builtin")[builtin](opts)
-    end
 end
 
 -- Opens a floating terminal (interactive by default)
@@ -177,11 +134,9 @@ function M.toggle_format()
     end
 
     if M.autoformat then
-        vim.cmd("GuardEnable")
-        vim.cmd("GuardFmt")
+        require("conform").format({ async = true, lsp_format = "fallback" })
         Util.info("Enabled format on save")
     else
-        vim.cmd("GuardDisable")
         Util.warn("Disabled format on save")
     end
 end
@@ -190,10 +145,10 @@ local diagnostics_enabled = false
 function M.toggle_diagnostics()
     diagnostics_enabled = not diagnostics_enabled
     if diagnostics_enabled then
-        vim.diagnostic.enable()
+        vim.diagnostic.enable(true)
         Util.info("Enabled diagnostics")
     else
-        vim.diagnostic.disable()
+        vim.diagnostic.enable(false)
         Util.warn("Disabled diagnostics")
     end
 end

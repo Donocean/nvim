@@ -2,18 +2,10 @@ return {
     {
         "nvim-treesitter/nvim-treesitter",
         version = false, -- last release is way too old and doesn't work on Windows
+        branch = "main",
+        lazy = false, -- main branch does not support lazy-loading
         build = ":TSUpdate",
-        event = { "BufReadPost", "BufNewFile" },
-        dependencies = {
-            "nvim-treesitter/nvim-treesitter-textobjects",
-        },
-        keys = {
-            { "<cr>", desc = "Increment selection" },
-            { "<bs>", desc = "Decrement selection", mode = "x" },
-        },
-        ---@type TSConfig
         opts = {
-            highlight = { enable = true },
             ensure_installed = {
                 "c",
                 "cpp",
@@ -29,46 +21,72 @@ return {
                 "json",
                 "xml",
             },
-            incremental_selection = {
-                enable = true,
-                disable = { "vim" },
-                keymaps = {
-                    init_selection = "<cr>",
-                    node_incremental = "<cr>",
-                    scope_incremental = false,
-                    node_decremental = "<bs>",
-                },
-            },
-            textobjects = {
-                select = {
-                    enable = true,
-
-                    -- Automatically jump forward to textobj, similar to targets.vim
-                    lookahead = true,
-
-                    keymaps = {
-                        ["af"] = "@function.outer",
-                        ["if"] = "@function.inner",
-                        ["ac"] = "@class.outer",
-                        ["ic"] = { query = "@class.inner", desc = "Select inner part of a class region" },
-                    },
-                },
-            },
         },
-        ---@param opts TSConfig
         config = function(_, opts)
-            if type(opts.ensure_installed) == "table" then
+            local ts = require("nvim-treesitter")
+            ts.setup()
+
+            if type(opts.ensure_installed) == "table" and vim.fn.executable("tree-sitter") == 1 then
                 ---@type table<string, boolean>
                 local added = {}
-                opts.ensure_installed = vim.tbl_filter(function(lang)
+                local ensure_installed = vim.tbl_filter(function(lang)
                     if added[lang] then
                         return false
                     end
                     added[lang] = true
                     return true
                 end, opts.ensure_installed)
+                ts.install(ensure_installed)
             end
-            require("nvim-treesitter.configs").setup(opts)
+
+            vim.api.nvim_create_autocmd("FileType", {
+                callback = function(args)
+                    if vim.bo[args.buf].filetype == "bigfile" or vim.b[args.buf].bigfile then
+                        return
+                    end
+                    local lang = vim.treesitter.language.get_lang(vim.bo[args.buf].filetype)
+                    if not lang then
+                        return
+                    end
+                    local ok, query = pcall(vim.treesitter.query.get, lang, "highlights")
+                    if ok and query then
+                        pcall(vim.treesitter.start, args.buf, lang)
+                    end
+                end,
+            })
+        end,
+    },
+    -- treesitter textobjects
+    {
+        "nvim-treesitter/nvim-treesitter-textobjects",
+        branch = "main",
+        event = "VeryLazy",
+        dependencies = {
+            "nvim-treesitter/nvim-treesitter",
+        },
+        init = function()
+            -- Disable built-in ftplugin mappings to avoid conflicts
+            vim.g.no_plugin_maps = true
+        end,
+        config = function()
+            require("nvim-treesitter-textobjects").setup({
+                select = {
+                    lookahead = true,
+                },
+            })
+
+            local select = require("nvim-treesitter-textobjects.select")
+            local keymaps = {
+                ["af"] = { query = "@function.outer", desc = "Select outer part of a function region" },
+                ["if"] = { query = "@function.inner", desc = "Select inner part of a function region" },
+                ["ac"] = { query = "@class.outer", desc = "Select outer part of a class region" },
+                ["ic"] = { query = "@class.inner", desc = "Select inner part of a class region" },
+            }
+            for key, mapping in pairs(keymaps) do
+                vim.keymap.set({ "x", "o" }, key, function()
+                    select.select_textobject(mapping.query, "textobjects")
+                end, { desc = mapping.desc })
+            end
         end,
     },
     -- treesitter context

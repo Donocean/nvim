@@ -62,9 +62,8 @@ end
 -- Fix markdown indentation settings
 vim.g.markdown_recommended_style = 0
 
--- Set filetype to `bigfile` for files larger than 1.5 MB
--- Only vim syntax will be enabled (with the correct filetype)
--- LSP, treesitter and other ft plugins will be disabled.
+-- Set filetype to `bigfile` for files larger than 1.5 MB (or with ultra-long lines)
+-- Syntax, LSP, treesitter, diagnostics, completion, and heavy UI plugins will be disabled.
 vim.g.bigfile_size = 1024 * 1024 * 1.5 -- 1.5 MB
 
 -- map some filetypes for ROS

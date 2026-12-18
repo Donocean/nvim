@@ -10,22 +10,42 @@ function M.get()
     M._keys = {
       { "<leader>cw", vim.diagnostic.open_float, desc = "Line Diagnostics" },
       { "<leader>cl", "<cmd>LspInfo<cr>", desc = "Lsp Info" },
-      { "gd", "<cmd>Telescope lsp_definitions<cr>", desc = "Goto Definition", has = "definition" },
+      { "gd", function() Snacks.picker.lsp_definitions() end, desc = "Goto Definition", has = "definition" },
       { "gD", vim.lsp.buf.declaration, desc = "Goto Declaration" },
-      { "gr", "<cmd>Telescope lsp_references<cr>", desc = "References" },
-      { "gI", "<cmd>Telescope lsp_implementations<cr>", desc = "Goto Implementation" },
-      { "gy", "<cmd>Telescope lsp_type_definitions<cr>", desc = "Goto T[y]pe Definition" },
-      { "K", vim.lsp.buf.hover, desc = "Hover" },
+      { "gr", function() Snacks.picker.lsp_references() end, desc = "References" },
+      { "gI", function() Snacks.picker.lsp_implementations() end, desc = "Goto Implementation" },
+      { "gy", function() Snacks.picker.lsp_type_definitions() end, desc = "Goto T[y]pe Definition" },
+      {
+        "K",
+        function()
+          vim.lsp.buf.hover({
+            border = "rounded",
+            wrap = true,
+            relative = "editor",
+            offset_x = 1,
+            offset_y = 0,
+            max_width = vim.o.columns - 4,
+            max_height = vim.o.lines - 4,
+          })
+        end,
+        desc = "Hover",
+      },
       { "]d", M.diagnostic_goto(true), desc = "Next Diagnostic" },
       { "[d", M.diagnostic_goto(false), desc = "Prev Diagnostic" },
       { "]e", M.diagnostic_goto(true, "ERROR"), desc = "Next Error" },
       { "[e", M.diagnostic_goto(false, "ERROR"), desc = "Prev Error" },
       { "]w", M.diagnostic_goto(true, "WARN"), desc = "Next Warning" },
       { "[w", M.diagnostic_goto(false, "WARN"), desc = "Prev Warning" },
-      { "<leader>a", "<cmd>Lspsaga code_action<cr>", desc = "Code Action", has = "codeAction" },
-      { "<leader>cr", "<cmd>:Lspsaga rename<cr>", desc = "Rename", has = "rename" },
-      { "<leader>k", "<cmd>Lspsaga peek_definition<cr>", desc = "Peek Definition"},
-      { "<leader>o", "<cmd>Lspsaga outline<cr>", desc = "Outline"},
+      { "<leader>a", vim.lsp.buf.code_action, desc = "Code Action", has = "codeAction" },
+      { "<leader>cr", vim.lsp.buf.rename, desc = "Rename", has = "rename" },
+      {
+        "<leader>k",
+        function()
+          M.peek_definition()
+        end,
+        desc = "Peek Definition",
+        has = "definition",
+      },
     }
   end
   return M._keys
@@ -55,7 +75,7 @@ function M.has(buffer, method)
     method = method:find("/") and method or "textDocument/" .. method
     local clients = require("util").get_clients({ bufnr = buffer })
     for _, client in ipairs(clients) do
-        if client.supports_method(method) then
+        if client:supports_method(method) then
             return true
         end
     end
@@ -83,6 +103,106 @@ function M.diagnostic_goto(next, severity)
   return function()
     go({ severity = severity })
   end
+end
+
+function M.peek_definition()
+  local clients = vim.lsp.get_clients({ bufnr = 0, method = "textDocument/definition" })
+  local client = clients[1]
+  if not client then
+    vim.notify("No LSP client supports definition", vim.log.levels.INFO)
+    return
+  end
+
+  local origin_win = vim.api.nvim_get_current_win()
+  local params = vim.lsp.util.make_position_params(origin_win, client.offset_encoding)
+
+  client:request("textDocument/definition", params, function(err, result)
+    if err or not result or vim.tbl_isempty(result) then
+      vim.notify("No definition found", vim.log.levels.INFO)
+      return
+    end
+
+    local locations = vim.islist(result) and result or { result }
+    if #locations > 1 then
+      Snacks.picker.lsp_definitions({ auto_confirm = false })
+      return
+    end
+
+    local loc = locations[1]
+    local uri = loc.targetUri or loc.uri
+    local range = loc.targetSelectionRange or loc.targetRange or loc.range
+    if not uri or not range then
+      return
+    end
+
+    local fname = vim.uri_to_fname(uri)
+    local buf = vim.fn.bufadd(fname)
+    vim.fn.bufload(buf)
+
+    local width = math.min(math.floor(vim.o.columns * 0.78), 110)
+    local height = math.min(math.floor(vim.o.lines * 0.5), 24)
+    local title = " " .. vim.fn.fnamemodify(fname, ":~:.") .. " "
+
+    local win = vim.api.nvim_open_win(buf, true, {
+      relative = "cursor",
+      row = 1,
+      col = 0,
+      width = width,
+      height = height,
+      border = "rounded",
+      title = title,
+      title_pos = "center",
+      style = "minimal",
+    })
+    vim.wo[win].number = true
+    vim.wo[win].cursorline = true
+
+    local line = range.start.line + 1
+    local col = range.start.character
+    local max_line = vim.api.nvim_buf_line_count(buf)
+    pcall(vim.api.nvim_win_set_cursor, win, { math.min(line, max_line), col })
+    vim.cmd("normal! zz")
+
+    -- Temporarily map q (close) and <CR> (jump in origin window) inside the peek float
+    local prev_q = vim.fn.maparg("q", "n", false, true)
+    local prev_cr = vim.fn.maparg("<CR>", "n", false, true)
+
+    local function close_peek()
+      if vim.api.nvim_win_is_valid(win) then
+        vim.api.nvim_win_close(win, true)
+      end
+    end
+
+    vim.keymap.set("n", "q", close_peek, { buffer = buf, silent = true, nowait = true, desc = "Close Peek" })
+    vim.keymap.set("n", "<CR>", function()
+      local pos = vim.api.nvim_win_get_cursor(win)
+      close_peek()
+      if vim.api.nvim_win_is_valid(origin_win) then
+        vim.api.nvim_set_current_win(origin_win)
+        vim.api.nvim_win_set_buf(origin_win, buf)
+        pcall(vim.api.nvim_win_set_cursor, origin_win, pos)
+        vim.cmd("normal! zz")
+      end
+    end, { buffer = buf, silent = true, nowait = true, desc = "Jump to Definition" })
+
+    vim.api.nvim_create_autocmd("WinClosed", {
+      pattern = tostring(win),
+      once = true,
+      callback = function()
+        if not vim.api.nvim_buf_is_valid(buf) then
+          return
+        end
+        pcall(vim.keymap.del, "n", "q", { buffer = buf })
+        pcall(vim.keymap.del, "n", "<CR>", { buffer = buf })
+        if prev_q and prev_q.lhs and prev_q.buffer == 1 then
+          vim.fn.mapset("n", false, prev_q)
+        end
+        if prev_cr and prev_cr.lhs and prev_cr.buffer == 1 then
+          vim.fn.mapset("n", false, prev_cr)
+        end
+      end,
+    })
+  end, 0)
 end
 
 return M

@@ -27,7 +27,11 @@ end
 
 local current_os = get_os()
 
--- 基本插件列表
+-- 精简模式（如机器人电脑）：创建 ~/.config/nvim/.lite 即可跳过 dap/markdown/latex 等重插件
+local is_lite = vim.uv.fs_stat(vim.fn.stdpath("config") .. "/.lite") ~= nil
+vim.g.nvim_lite = is_lite
+
+-- 基本插件列表（所有机器都安装）
 local plugins = {
     require("plugins.ui"),
     require("plugins.colorscheme"),
@@ -36,10 +40,16 @@ local plugins = {
     require("plugins.lsp"),
     require("plugins.treesitter"),
     require("plugins.flash"),
-    require("plugins.dap"),
-    require("plugins.markdown"),
-    require("plugins.latex"),
 }
+
+-- 仅完整模式安装的插件（非 .lite）
+if not is_lite then
+    vim.list_extend(plugins, {
+        require("plugins.dap"),
+        require("plugins.markdown"),
+        require("plugins.latex"),
+    })
+end
 
 require("lazy").setup(
     plugins,
@@ -60,9 +70,9 @@ require("lazy").setup(
                 -- disable some rtp plugins
                 disabled_plugins = {
                     "gzip",
-                    -- "matchit",
+                    "matchit",
                     -- "matchparen",
-                    -- "netrwPlugin",
+                    "netrwPlugin",
                     "tarPlugin",
                     "tohtml",
                     "tutor",

@@ -2,7 +2,7 @@ return {
     -- latex-preview
     {
         'lervag/vimtex',
-        lazy = false,
+        ft = { "tex", "bib" },
         init = function()
             -- 'zathura'
             if vim.fn.has("macunix") == 1 then
