@@ -1,4 +1,22 @@
 return {
+    -- nvim-treesitter (main 分支，需要 Neovim >= 0.12 且 runtime 目录完整)
+    -- 依赖工具：tree-sitter-cli (>= 0.26.1)、C 编译器、tar、curl
+    --
+    -- [macOS]: brew install tree-sitter-cli
+    --
+    -- [Ubuntu 20.04（glibc 2.31，预编译包/Mason 通常报 GLIBC_2.32+ not found）]
+    --   1. sudo apt install -y build-essential curl tar
+    --   2. 安装 Rust（如未安装）:
+    --      curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
+    --      source "$HOME/.cargo/env"
+    --   3. 本地源码编译安装（确保 ~/.cargo/bin 在 PATH 中）:
+    --      1. cargo install --locked tree-sitter-cli
+    --      2. echo 'export PATH="$HOME/.cargo/bin:$PATH"' >> ~/.zshrc
+    --      3. tree-sitter --version   # 确认 >= 0.26.1
+    --   4. 启动 Neovim 自动安装 parser，或手动执行 :TSUpdate
+    --
+    -- [未安装 tree-sitter-cli 的机器（如精简机器人环境）]
+    --   不会报错；c/lua/markdown 等使用 Neovim 自带 parser，其余语言自动回退内置 syntax 高亮
     {
         "nvim-treesitter/nvim-treesitter",
         version = false, -- last release is way too old and doesn't work on Windows

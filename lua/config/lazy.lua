@@ -27,11 +27,58 @@ end
 
 local current_os = get_os()
 
--- 精简模式（如机器人电脑）：创建 ~/.config/nvim/.lite 即可跳过 dap/markdown/latex 等重插件
+-- 精简模式（如机器人电脑）：创建 ~/.config/nvim/.lite 启用
 local is_lite = vim.uv.fs_stat(vim.fn.stdpath("config") .. "/.lite") ~= nil
 vim.g.nvim_lite = is_lite
 
--- 基本插件列表（所有机器都安装）
+-- 精简模式下跳过安装的单个插件（写仓库短名即可，如 "nvim-lspconfig"）
+local lite_disabled = {
+    -- LSP / 补全后端 / 格式化 / 大纲
+    "nvim-lspconfig",
+    "mason.nvim",
+    "mason-lspconfig.nvim",
+    "conform.nvim",
+    "aerial.nvim",
+
+    -- Treesitter（精简模式下直接使用 Neovim 内置高亮）
+    "nvim-treesitter",
+    "nvim-treesitter-textobjects",
+    "nvim-treesitter-context",
+
+    -- 其他可选（想在机器人上跳过时取消注释即可）
+    -- "transfer.nvim",
+    -- "overseer.nvim",
+    -- "blink.cmp",
+    -- "gitsigns.nvim",
+}
+
+-- 把 lite_disabled 中的插件标记为 enabled = false（lazy.nvim 不会克隆/安装/加载）
+local function apply_lite_filter(specs)
+    local disabled = {}
+    for _, name in ipairs(lite_disabled) do
+        disabled[name] = true
+    end
+
+    local function filter(t)
+        if type(t) ~= "table" then
+            return
+        end
+        if type(t[1]) == "string" then
+            local short_name = t[1]:match("([^/]+)$")
+            if disabled[short_name] then
+                t.enabled = false
+            end
+            return
+        end
+        for _, item in ipairs(t) do
+            filter(item)
+        end
+    end
+
+    filter(specs)
+end
+
+-- 基本插件列表（所有机器都读取；精简模式下会被 lite_disabled 过滤）
 local plugins = {
     require("plugins.ui"),
     require("plugins.colorscheme"),
@@ -42,13 +89,15 @@ local plugins = {
     require("plugins.flash"),
 }
 
--- 仅完整模式安装的插件（非 .lite）
+-- 仅完整模式安装的整组模块（非 .lite）
 if not is_lite then
     vim.list_extend(plugins, {
         require("plugins.dap"),
         require("plugins.markdown"),
         require("plugins.latex"),
     })
+else
+    apply_lite_filter(plugins)
 end
 
 require("lazy").setup(
