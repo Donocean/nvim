@@ -1,4 +1,3 @@
-
 return {
     -- latex-preview
     {
@@ -6,7 +5,12 @@ return {
         lazy = false,
         init = function()
             -- 'zathura'
-            vim.g.vimtex_view_method = 'zathura'
+            if vim.fn.has("macunix") == 1 then
+                vim.g.vimtex_view_method = 'sioyek'
+            else
+                vim.g.vimtex_view_method = 'zathura'
+            end
+
             -- vim.g.vimtex_quickfix_mode = 0
             vim.g.vimtex_quickfix_ignore_filters = {
                 'Underfull',
