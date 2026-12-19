@@ -188,6 +188,7 @@ return {
             { "<leader>ff",      function() Snacks.picker.files() end,                                   desc = "Find Files (start cwd)" },
             { "<leader>fr",      function() Snacks.picker.recent() end,                                  desc = "Recent" },
             { "<leader>fR",      function() Snacks.picker.recent({ filter = { cwd = true } }) end,       desc = "Recent (start cwd)" },
+            { "<leader>ft",      function() require("util.todo").search() end,                               desc = "Find TODO (cwd)" }, -- picker 搜索 cwd 下 snippets 格式的 TODO
             { "<leader>po",      function() Snacks.picker.projects() end,                                desc = "Find Project" },
 
             -- git
@@ -222,6 +223,9 @@ return {
             -- words navigation (replaces vim-illuminate)
             { "]r",              function() Snacks.words.jump(vim.v.count1) end,                         desc = "Next Reference", mode = { "n", "t" } },
             { "[r",              function() Snacks.words.jump(-vim.v.count1) end,                        desc = "Prev Reference", mode = { "n", "t" } },
+
+            -- todo sidebar (见 lua/util/todo.lua；与 <leader>o 互斥，侧栏内：<CR>/<leader> 跳转，d 完成，u 撤销，r 刷新，q/<Esc> 关闭)
+            { "<leader>t",       function() require("util.todo").toggle() end,                           desc = "TODO List (cwd)" },
         },
     },
 }

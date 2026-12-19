@@ -150,6 +150,23 @@ return {
             if have_mason then
                 mlsp.setup({ ensure_installed = ensure_installed })
             end
+
+            -- VeryLazy runs after the initial buffer's FileType event, so attach LSP
+            -- retroactively (needed for clangd semantic tokens on initial .cpp open).
+            vim.schedule(function()
+                for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+                    if vim.api.nvim_buf_is_loaded(buf)
+                        and vim.bo[buf].filetype ~= ""
+                        and vim.bo[buf].filetype ~= "bigfile"
+                        and not vim.b[buf].bigfile
+                    then
+                        pcall(vim.api.nvim_exec_autocmds, "FileType", {
+                            group = "nvim.lsp.enable",
+                            buffer = buf,
+                        })
+                    end
+                end
+            end)
         end,
     },
 
@@ -240,13 +257,28 @@ return {
             "nvim-treesitter/nvim-treesitter",
             "nvim-tree/nvim-web-devicons",
         },
+        -- 快捷键：<leader>o 开关大纲（与 <leader>t TODO 侧栏互斥）；窗口内 <CR>/<leader> 跳转到符号
         keys = {
-            { "<leader>o", "<cmd>AerialToggle!<cr>", desc = "Outline (Aerial)" },
+            {
+                "<leader>o",
+                function()
+                    if package.loaded["snacks"] and Snacks.picker then
+                        for _, p in ipairs(Snacks.picker.get({ source = "todo" })) do
+                            p:close()
+                        end
+                    end
+                    vim.cmd("AerialToggle!")
+                end,
+                desc = "Outline (Aerial)",
+            },
         },
         opts = {
             layout = {
                 default_direction = "right",
                 width = 28,
+            },
+            keymaps = {
+                ["<leader>"] = "actions.jump", -- 跳转（等同 <CR>）
             },
             filter_kind = false,
         },

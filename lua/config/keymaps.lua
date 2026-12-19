@@ -163,7 +163,20 @@ map("n", "<leader>uc", function()
     Util.toggle("conceallevel", false, { 0, conceallevel })
 end, { desc = "Toggle Conceal" })
 
-map("n", "<leader>h", "<cmd>ClangdSwitchSourceHeader<cr>", { desc = "toggle headerfile" })
+-- 仅在 c/cpp 且 clangd attach 后绑定 <leader>h（LspClangdSwitchSourceHeader 为 buffer-local 命令）
+vim.api.nvim_create_autocmd("LspAttach", {
+    callback = function(args)
+        local client = vim.lsp.get_client_by_id(args.data.client_id)
+        local ft = vim.bo[args.buf].filetype
+        if client and client.name == "clangd" and (ft == "c" or ft == "cpp") then
+            vim.keymap.set("n", "<leader>h", "<cmd>LspClangdSwitchSourceHeader<cr>", {
+                buffer = args.buf,
+                silent = true,
+                desc = "toggle headerfile",
+            })
+        end
+    end,
+})
 map(
     "n",
     "<leader>cc",

@@ -10,7 +10,7 @@ function M.get()
     M._keys = {
       { "<leader>cw", vim.diagnostic.open_float, desc = "Line Diagnostics" },
       { "<leader>cl", "<cmd>LspInfo<cr>", desc = "Lsp Info" },
-      { "gd", function() Snacks.picker.lsp_definitions() end, desc = "Goto Definition", has = "definition" },
+      { "gd", function() M.goto_definition() end, desc = "Goto Definition (or References)", has = "definition" },
       { "gD", vim.lsp.buf.declaration, desc = "Goto Declaration" },
       { "gr", function() Snacks.picker.lsp_references() end, desc = "References" },
       { "gI", function() Snacks.picker.lsp_implementations() end, desc = "Goto Implementation" },
@@ -103,6 +103,50 @@ function M.diagnostic_goto(next, severity)
   return function()
     go({ severity = severity })
   end
+end
+
+function M.goto_definition()
+  local origin_buf = vim.api.nvim_get_current_buf()
+  local client = vim.lsp.get_clients({ bufnr = origin_buf, method = "textDocument/definition" })[1]
+  if not client then
+    Snacks.picker.lsp_definitions()
+    return
+  end
+
+  local origin_win = vim.api.nvim_get_current_win()
+  local cursor = vim.api.nvim_win_get_cursor(origin_win)
+  local cur_line = cursor[1] - 1
+  local cur_col = cursor[2]
+  local origin_path = vim.uv.fs_realpath(vim.api.nvim_buf_get_name(origin_buf))
+    or vim.fs.normalize(vim.api.nvim_buf_get_name(origin_buf))
+  local params = vim.lsp.util.make_position_params(origin_win, client.offset_encoding)
+
+  client:request("textDocument/definition", params, function(err, result)
+    if err or not result or vim.tbl_isempty(result) then
+      Snacks.picker.lsp_definitions()
+      return
+    end
+    local locations = vim.islist(result) and result or { result }
+    if #locations == 1 then
+      local loc = locations[1]
+      local uri = loc.targetUri or loc.uri
+      local range = loc.targetSelectionRange or loc.targetRange or loc.range
+      if uri and range then
+        local def_fname = vim.uri_to_fname(uri)
+        local def_path = vim.uv.fs_realpath(def_fname) or vim.fs.normalize(def_fname)
+        local same_file = def_path == origin_path
+        local same_pos = cur_line >= range.start.line
+          and cur_line <= range["end"].line
+          and (cur_line ~= range.start.line or cur_col >= range.start.character)
+          and (cur_line ~= range["end"].line or cur_col <= range["end"].character)
+        if same_file and same_pos then
+          Snacks.picker.lsp_references()
+          return
+        end
+      end
+    end
+    Snacks.picker.lsp_definitions()
+  end, origin_buf)
 end
 
 function M.peek_definition()
