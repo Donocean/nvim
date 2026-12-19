@@ -45,16 +45,23 @@ return {
             ts.setup()
 
             if type(opts.ensure_installed) == "table" and vim.fn.executable("tree-sitter") == 1 then
-                ---@type table<string, boolean>
-                local added = {}
-                local ensure_installed = vim.tbl_filter(function(lang)
-                    if added[lang] then
-                        return false
+                vim.schedule(function()
+                    local installed = {}
+                    for _, lang in ipairs(ts.get_installed()) do
+                        installed[lang] = true
                     end
-                    added[lang] = true
-                    return true
-                end, opts.ensure_installed)
-                ts.install(ensure_installed)
+                    local missing = {}
+                    local added = {}
+                    for _, lang in ipairs(opts.ensure_installed) do
+                        if not added[lang] and not installed[lang] then
+                            added[lang] = true
+                            missing[#missing + 1] = lang
+                        end
+                    end
+                    if #missing > 0 then
+                        ts.install(missing)
+                    end
+                end)
             end
 
             vim.api.nvim_create_autocmd("FileType", {
@@ -66,9 +73,24 @@ return {
                     if not lang then
                         return
                     end
-                    local ok, query = pcall(vim.treesitter.query.get, lang, "highlights")
-                    if ok and query then
-                        pcall(vim.treesitter.start, args.buf, lang)
+                    local function start_ts()
+                        if not vim.api.nvim_buf_is_valid(args.buf) then
+                            return
+                        end
+                        if vim.bo[args.buf].filetype == "bigfile" or vim.b[args.buf].bigfile then
+                            return
+                        end
+                        local ok, query = pcall(vim.treesitter.query.get, lang, "highlights")
+                        if ok and query then
+                            pcall(vim.treesitter.start, args.buf, lang)
+                        end
+                    end
+                    -- cpp query compilation takes ~215ms on cold start; defer past first paint
+                    -- (Neovim built-in syntax=cpp renders frame 1 immediately, then upgrades cleanly)
+                    if lang == "cpp" then
+                        vim.schedule(start_ts)
+                    else
+                        start_ts()
                     end
                 end,
             })

@@ -11,22 +11,6 @@ if not vim.loop.fs_stat(lazypath) then
 end
 vim.opt.rtp:prepend(lazypath)
 
-local function get_os()
-    local os_name
-    if vim.fn.has("macunix") == 1 then
-        os_name = "macOS"
-    elseif vim.fn.has("win32") == 1 or vim.fn.has("win64") == 1 then
-        os_name = "Windows"
-    elseif vim.fn.has("unix") == 1 then
-        os_name = "Linux"
-    else
-        os_name = "Unknown"
-    end
-    return os_name
-end
-
-local current_os = get_os()
-
 -- 精简模式（如机器人电脑）：创建 ~/.config/nvim/.lite 启用
 local is_lite = vim.uv.fs_stat(vim.fn.stdpath("config") .. "/.lite") ~= nil
 vim.g.nvim_lite = is_lite
@@ -86,7 +70,6 @@ local plugins = {
     require("plugins.editor"),
     require("plugins.lsp"),
     require("plugins.treesitter"),
-    require("plugins.flash"),
 }
 
 -- 仅完整模式安装的整组模块（非 .lite）

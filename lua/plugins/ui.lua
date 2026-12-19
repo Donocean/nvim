@@ -12,26 +12,29 @@ return {
         opts = {
             options = {
                 always_show_bufferline = false,
+                auto_toggle_bufferline = false,
                 -- no buffer close icon
                 buffer_close_icon = ' ',
-
-                -- diagnostics = "nvim_lsp",
-                -- diagnostics_indicator = function(_, _, diag)
-                --     local icons = require("config.icons").icons.diagnostics
-                --     local ret = (diag.error and icons.Error .. diag.error .. " " or "")
-                --         .. (diag.warning and icons.Warn .. diag.warning or "")
-                --     return vim.trim(ret)
-                -- end,
-                offsets = {
-                    {
-                        filetype = "NvimTree",
-                        text = "NvimTree",
-                        highlight = "Directory",
-                        text_align = "left",
-                    },
-                },
             },
         },
+        config = function(_, opts)
+            require("bufferline").setup(opts)
+            local function update_showtabline()
+                local show = vim.bo.filetype ~= "oil" and #vim.fn.getbufinfo({ buflisted = 1 }) > 1
+                local target = show and 2 or 0
+                if vim.o.showtabline ~= target then
+                    vim.o.showtabline = target
+                end
+            end
+            local group = vim.api.nvim_create_augroup("BufferlineHideOnOil", { clear = true })
+            vim.api.nvim_create_autocmd({ "BufEnter", "BufAdd", "BufDelete", "FileType", "TabEnter" }, {
+                group = group,
+                callback = function()
+                    vim.schedule(update_showtabline)
+                end,
+            })
+            update_showtabline()
+        end,
     },
 
     -- statusline
@@ -46,7 +49,7 @@ return {
                 options = {
                     theme = "auto",
                     globalstatus = true,
-                    disabled_filetypes = { statusline = { "dashboard", "alpha", "oil" } },
+                    disabled_filetypes = { statusline = { "oil" } },
                 },
                 sections = {
                     lualine_a = { "mode" },
@@ -114,7 +117,7 @@ return {
                         },
                     },
                 },
-                extensions = { "nvim-tree", "lazy" },
+                extensions = { "lazy" },
             }
         end,
     },

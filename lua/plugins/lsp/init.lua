@@ -62,15 +62,7 @@ return {
             -- you can do any additional lsp server setup here
             -- return true if you don't want this server to be setup with lspconfig
             ---@type table<string, fun(server:string, opts:_.lspconfig.options):boolean?>
-            setup = {
-                -- example to setup with clangd.nvim
-                -- clangd = function(_, opts)
-                --   require("clangd").setup({ server = opts })
-                --   return true
-                -- end,
-                -- Specify * to use this function as a fallback for any server
-                -- ["*"] = function(server, opts) end,
-            },
+            setup = {},
         },
         ---@param opts PluginLspOpts
         config = function(_, opts)
@@ -91,18 +83,6 @@ return {
                 },
             }
 
-            if type(opts.diagnostics.virtual_text) == "table" and opts.diagnostics.virtual_text.prefix == "icons" then
-                opts.diagnostics.virtual_text.prefix = vim.fn.has("nvim-0.10.0") == 0 and "●"
-                    or function(diagnostic)
-                        local icons = require("config.icons").icons.diagnostics
-                        for d, icon in pairs(icons) do
-                            if diagnostic.severity == vim.diagnostic.severity[d:upper()] then
-                                return icon
-                            end
-                        end
-                    end
-            end
-
             vim.diagnostic.config(vim.deepcopy(opts.diagnostics))
 
             if Util.diagnostics_enabled then
@@ -112,13 +92,13 @@ return {
             end
 
             local servers = opts.servers
-            -- merge capabilities (blink.cmp adds its own when loaded)
-            local has_blink, blink = pcall(require, "blink.cmp")
+            -- merge capabilities without eagerly loading blink.cmp during VeryLazy
+            local blink = package.loaded["blink.cmp"]
             local capabilities = vim.tbl_deep_extend(
                 "force",
                 {},
                 vim.lsp.protocol.make_client_capabilities(),
-                has_blink and blink.get_lsp_capabilities() or {},
+                blink and blink.get_lsp_capabilities() or {},
                 opts.capabilities or {}
             )
 
@@ -191,20 +171,22 @@ return {
         ---@param opts MasonSettings | {ensure_installed: string[]}
         config = function(_, opts)
             require("mason").setup(opts)
-            local mr = require("mason-registry")
-            local function ensure_installed()
-                for _, tool in ipairs(opts.ensure_installed) do
-                    local p = mr.get_package(tool)
-                    if not p:is_installed() then
-                        p:install()
+            vim.defer_fn(function()
+                local mr = require("mason-registry")
+                local function ensure_installed()
+                    for _, tool in ipairs(opts.ensure_installed) do
+                        local p = mr.get_package(tool)
+                        if not p:is_installed() then
+                            p:install()
+                        end
                     end
                 end
-            end
-            if mr.refresh then
-                mr.refresh(ensure_installed)
-            else
-                ensure_installed()
-            end
+                if mr.refresh then
+                    mr.refresh(ensure_installed)
+                else
+                    ensure_installed()
+                end
+            end, 2000)
         end,
     },
 

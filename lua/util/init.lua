@@ -33,11 +33,6 @@ function M.get_clients(opts)
     return opts and opts.filter and vim.tbl_filter(opts.filter, ret) or ret
 end
 
----@param plugin string
-function M.has(plugin)
-    return require("lazy.core.config").plugins[plugin] ~= nil
-end
-
 function M.fg(name)
     ---@type {foreground?:number}?
     local hl = vim.api.nvim_get_hl and vim.api.nvim_get_hl(0, { name = name }) or vim.api.nvim_get_hl_by_name(name, true)
