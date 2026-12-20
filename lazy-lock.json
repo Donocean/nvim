@@ -17,10 +17,10 @@
   "nvim-dap": { "branch": "master", "commit": "844fb68fb8716fb85e68e133668f4f195ac7aa5f" },
   "nvim-dap-ui": { "branch": "master", "commit": "cc9dd33aade7f20bae414d0cba163bc60d4d4b43" },
   "nvim-dap-virtual-text": { "branch": "master", "commit": "fbdb48c2ed45f4a8293d0d483f7730d24467ccb6" },
-  "nvim-lspconfig": { "branch": "master", "commit": "6658acf2ccc5234cc779207df69e0c82abb6b5f4" },
+  "nvim-lspconfig": { "branch": "master", "commit": "69e09c3172550c5c345ebdde6e57e9967733c0d9" },
   "nvim-nio": { "branch": "master", "commit": "edcc181a875301dd21840189aa2f2f9ad69fc172" },
   "nvim-surround": { "branch": "main", "commit": "2e93e154de9ff326def6480a4358bfc149d5da2c" },
-  "nvim-treesitter": { "branch": "main", "commit": "56b638318d46d81cc71976dc88fee8ebeb4a80f0" },
+  "nvim-treesitter": { "branch": "main", "commit": "ac130d8d0b6bbcd7e1bb77c350790739557b224b" },
   "nvim-treesitter-context": { "branch": "master", "commit": "020b45f4e7ae427bbd1f2379079c13b34319fd3b" },
   "nvim-treesitter-textobjects": { "branch": "main", "commit": "5c7b0263797dfd1bd6202f2b219f3b53a80b2187" },
   "nvim-web-devicons": { "branch": "master", "commit": "a4ae0b8c865d28e45eb364168ec0548cc54ab82b" },
@@ -32,6 +32,6 @@
   "transfer.nvim": { "branch": "main", "commit": "65e75e3aec3f283e350955716c8b553ad8986a52" },
   "vim-table-mode": { "branch": "master", "commit": "bb025308a45c67c7c8f0763ba37bc2ee3f534df0" },
   "vim-visual-multi": { "branch": "master", "commit": "a6975e7c1ee157615bbc80fc25e4392f71c344d4" },
-  "vimtex": { "branch": "master", "commit": "fc69f599982555671702328345861bd123d8047f" },
+  "vimtex": { "branch": "master", "commit": "daf575db25140aea53506dd4df4bb184d267f509" },
   "which-key.nvim": { "branch": "main", "commit": "3aab2147e74890957785941f0c1ad87d0a44c15a" }
 }
