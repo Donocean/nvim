@@ -52,7 +52,7 @@ return {
                     ["<C-f>"] = { "scroll_documentation_down", "fallback" },
                     ["<C-Space>"] = { "show", "show_documentation", "hide_documentation" },
                     ["<C-e>"] = { "hide", "fallback" },
-                    ["<CR>"] = { "accept", "fallback" },
+                    ["<CR>"] = { "select_and_accept", "fallback" },
                     ["<Tab>"] = { "snippet_forward", "fallback" },
                     ["<S-Tab>"] = { "snippet_backward", "fallback" },
                 },
@@ -77,6 +77,9 @@ return {
                 },
                 fuzzy = {
                     implementation = "prefer_rust_with_warning",
+                },
+                signature = {
+                    enabled = true,
                 },
             }
         end,

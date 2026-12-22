@@ -2,7 +2,24 @@ local Util = require("lazy.core.util")
 
 local M = {}
 
-M.root_patterns = { ".git", "lua" }
+M.root_patterns = {
+    ".git",
+    ".catkin_workspace",
+    ".catkin_tools",
+    ".nvim",
+    "compile_commands.json",
+    ".clangd",
+    "lua",
+}
+M.fallback_root_patterns = {
+    "CMakeLists.txt",
+    "package.xml",
+    "Makefile",
+    "pyproject.toml",
+    "setup.py",
+    "Cargo.toml",
+    "package.json",
+}
 
 ---@param on_attach fun(client, buffer)
 function M.on_attach(on_attach)
@@ -41,26 +58,57 @@ function M.fg(name)
 end
 
 -- returns the root directory based on:
--- * lsp workspace folders
--- * lsp root_dir
--- * root pattern of filename of the current buffer
--- * root pattern of cwd
+-- * lsp workspace folders / root_dir (excluding / and $HOME)
+-- * root pattern of current buffer directory (stops before $HOME)
+-- * fallback build/package pattern (stops before $HOME)
+-- * cwd (if valid, not / or $HOME, and contains current buffer) or buffer directory
 ---@return string
 function M.get_root()
+    local home = vim.env.HOME and (vim.uv.fs_realpath(vim.env.HOME) or vim.env.HOME:gsub("/+$", "")) or nil
+    local cwd = vim.uv.cwd()
+    cwd = cwd and (vim.uv.fs_realpath(cwd) or cwd:gsub("/+$", "")) or nil
+
+    local function is_subpath(child, parent)
+        if not child or not parent then
+            return false
+        end
+        local prefix = parent:sub(-1) == "/" and parent or (parent .. "/")
+        return child == parent or child:sub(1, #prefix) == prefix
+    end
+
+    local function is_usable_root(dir)
+        return dir ~= nil and dir ~= "/" and dir ~= home
+    end
+
     ---@type string?
-    local path = vim.api.nvim_buf_get_name(0)
-    path = path ~= "" and vim.loop.fs_realpath(path) or nil
+    local file_path = nil
+    ---@type string?
+    local start_dir = nil
+
+    if vim.bo.filetype == "oil" and package.loaded["oil"] then
+        local oil_dir = require("oil").get_current_dir()
+        if oil_dir and oil_dir ~= "" then
+            start_dir = vim.uv.fs_realpath(oil_dir) or oil_dir:gsub("/+$", "")
+        end
+    elseif vim.bo.buftype == "" then
+        local buf_name = vim.api.nvim_buf_get_name(0)
+        if buf_name ~= "" then
+            file_path = vim.uv.fs_realpath(buf_name) or vim.fs.normalize(vim.fn.fnamemodify(buf_name, ":p"))
+            start_dir = vim.fs.dirname(file_path)
+        end
+    end
+
     ---@type string[]
     local roots = {}
-    if path then
+    if file_path then
         for _, client in pairs(M.get_clients({ bufnr = 0 })) do
             local workspace = client.config.workspace_folders
             local paths = workspace and vim.tbl_map(function(ws)
                 return vim.uri_to_fname(ws.uri)
             end, workspace) or client.config.root_dir and { client.config.root_dir } or {}
             for _, p in ipairs(paths) do
-                local r = vim.loop.fs_realpath(p)
-                if path:find(r, 1, true) then
+                local r = vim.uv.fs_realpath(p)
+                if is_usable_root(r) and is_subpath(file_path, r) then
                     roots[#roots + 1] = r
                 end
             end
@@ -71,16 +119,24 @@ function M.get_root()
         return #a > #b
     end)
 
-    ---@type string?
-    local root = roots[1]
-    if not root then
-        path = path and vim.fs.dirname(path) or vim.loop.cwd()
-        ---@type string?
-        root = vim.fs.find(M.root_patterns, { path = path, upward = true })[1]
-        root = root and vim.fs.dirname(root) or vim.loop.cwd()
+    if roots[1] then
+        return roots[1]
     end
-    ---@cast root string
-    return root
+
+    if start_dir and is_usable_root(start_dir) then
+        local stop = (home and is_subpath(start_dir, home)) and home or nil
+        local match = vim.fs.find(M.root_patterns, { path = start_dir, upward = true, stop = stop })[1]
+            or vim.fs.find(M.fallback_root_patterns, { path = start_dir, upward = true, stop = stop })[1]
+        if match then
+            return vim.fs.dirname(match)
+        end
+        if is_usable_root(cwd) and is_subpath(start_dir, cwd) then
+            return cwd
+        end
+        return start_dir
+    end
+
+    return cwd or start_dir or ""
 end
 
 -- Opens a floating terminal (interactive by default)
