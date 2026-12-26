@@ -130,6 +130,22 @@ return {
         "folke/snacks.nvim",
         priority = 1000,
         lazy = false,
+        init = function()
+            -- 让 picker 标题里的 (show Hidden) 等 toggle 直接链接到 FloatTitle（Files 实际使用的 bg/高亮），
+            -- 不受懒加载顺序和主题切换影响
+            local function sync_toggle_hl()
+                vim.api.nvim_set_hl(0, "SnacksPickerToggle", { link = "FloatTitle" })
+                vim.api.nvim_set_hl(0, "SnacksPickerToggleHidden", { link = "FloatTitle" })
+            end
+            sync_toggle_hl()
+            local group = vim.api.nvim_create_augroup("SnacksPickerToggleHl", { clear = true })
+            vim.api.nvim_create_autocmd("ColorScheme", {
+                group = group,
+                callback = function()
+                    vim.schedule(sync_toggle_hl)
+                end,
+            })
+        end,
         ---@type snacks.Config
         opts = {
             input = { enabled = true },
@@ -156,21 +172,36 @@ return {
             -- fuzzy finder
             picker = {
                 enabled = true,
+                toggles = {
+                    hidden = "(show Hidden)",
+                    ignored = false,
+                },
+                actions = {
+                    toggle_hidden_and_ignored = function(picker)
+                        local show = not (picker.opts.hidden and picker.opts.ignored)
+                        picker.opts.hidden = show
+                        picker.opts.ignored = show
+                        picker:find()
+                    end,
+                },
                 win = {
                     -- 预览窗口滚动快捷键：
                     -- <C-b>: 向上滚动预览窗口 (preview_scroll_up)
                     -- <C-f>: 向下滚动预览窗口 (preview_scroll_down)
+                    -- <C-h>: 切换显示/隐藏以 . 开头及被 .gitignore 忽略的文件
                     -- （<C-u>/<C-d> 保持默认的上下滚动结果列表）
                     input = {
                         keys = {
-                            ["<c-b>"] = { "preview_scroll_up", mode = { "i", "n" } },   -- 向上滚动预览
-                            ["<c-f>"] = { "preview_scroll_down", mode = { "i", "n" } }, -- 向下滚动预览
+                            ["<c-b>"] = { "preview_scroll_up", mode = { "i", "n" } },         -- 向上滚动预览
+                            ["<c-f>"] = { "preview_scroll_down", mode = { "i", "n" } },       -- 向下滚动预览
+                            ["<c-h>"] = { "toggle_hidden_and_ignored", mode = { "i", "n" } }, -- 切换隐藏/.gitignore 文件
                         },
                     },
                     list = {
                         keys = {
-                            ["<c-b>"] = "preview_scroll_up",   -- 向上滚动预览
-                            ["<c-f>"] = "preview_scroll_down", -- 向下滚动预览
+                            ["<c-b>"] = "preview_scroll_up",         -- 向上滚动预览
+                            ["<c-f>"] = "preview_scroll_down",       -- 向下滚动预览
+                            ["<c-h>"] = "toggle_hidden_and_ignored", -- 切换隐藏/.gitignore 文件
                         },
                     },
                 },

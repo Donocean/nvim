@@ -302,6 +302,8 @@ function M.toggle()
                     linebreak = true,
                 },
                 keys = {
+                    ["<c-h>"] = function() vim.cmd("wincmd h") end, -- 覆盖全局 picker 的 <c-h>，切回左侧主窗口
+                    ["<c-l>"] = function() vim.cmd("wincmd l") end, -- 保证右切窗口不被拦截
                     ["<leader>"] = "confirm",     -- 跳转（等同 <CR>）
                     ["d"] = "mark_done",          -- TODO -> DONE 并刷新
                     ["u"] = "undo_done",          -- 撤销上一次 d
